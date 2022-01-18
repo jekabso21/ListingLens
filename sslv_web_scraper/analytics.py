@@ -6,28 +6,98 @@ This module  main functionality:
     and save to file  basic_price_stats.txt
     4. basic_price_stats.txt later is used by pdf_cretor.py module to include in pdf file
 """
+import logging
+from logging import handlers
+from logging.handlers import RotatingFileHandler
+import sys
 import pandas as pd
 
 
-print("Debug info: Starting analitics module ... ")
-# Load df from cleaned df csv file
-all_ads_df = pd.read_csv("cleaned-sorted-df.csv", index_col=False)
-# Split all apartment dataframe in 4 categories
-# Create 4 dataFrames filtered by room count
-only_1_rooms = all_ads_df[all_ads_df['Room_count'] == 1]
-only_2_rooms = all_ads_df[all_ads_df['Room_count'] == 2]
-only_3_rooms = all_ads_df[all_ads_df['Room_count'] == 3]
-only_4_rooms = all_ads_df[all_ads_df['Room_count'] == 4]
-cat_list = [only_1_rooms, only_2_rooms, only_3_rooms, only_4_rooms, all_ads_df]
+log = logging.getLogger('')
+log.setLevel(logging.DEBUG)
+fa_log_format = logging.Formatter("%(asctime)s [%(threadName)-12.12s] [%(levelname)-5.5s] : %(funcName)s: %(lineno)d: %(message)s")
+ch = logging.StreamHandler(sys.stdout)
+ch.setFormatter(fa_log_format)
+log.addHandler(ch)
+fh = handlers.RotatingFileHandler('analytics.log', maxBytes=(1048576*5), backupCount=7)
+fh.setFormatter(fa_log_format)
+log.addHandler(fh)
 
 
-def mini_report(df_name):
-    """ Convert df column to list  and calculate basics stats """
-    # extracts only EUR price column values and adds to list
+def analytics_main() -> None:
+    """Main enrty point in module"""
+    log.info(" --- Starting analitics module --- ")
+    REQUIRED_FILES = ['cleaned-sorted-df.csv']
+    check_files(REQUIRED_FILES)
+    # df = load_csv_to_df('cleaned-sorted-df.csv')
+    categorized_dfs = categorize_data()  # list of 4 data frames
+
+    # Module functional requirements
+    # Category 1 - analysis by advert price:
+    # 1. I have interested in 1  and 2 rooms     - implemented
+    # 2. get count of apartments for sale        - implemented
+    # 3. get price range for each room category  - implemented
+    # 4. get min / max / average price           - implemented
+    price_data = create_multi_category_stats(categorized_dfs)
+    write_lines(price_data, 'basic_price_stats.txt')
+    log.info(" --- Ended analitics module --- ")
+
+
+    # Category 2 - analysis by advert square meter price - FIXME: need to implemet
+    # 6. get min / max / average sqm size
+    # 7. print chart price sqm
+
+
+    # Next 3 most valuable features: - FIXME: need to implemet
+    # Category 2 - filter adverts by floor location analysis
+    #    - improves filtering out not needed candidates
+    #    - complexity to implement easy
+    #    - need to detect first and last flor  1/x or  5/5 or x/9
+    #    - need exclude first and last floor and 9 floor houses
+
+
+    # This will be when database milestone will be implemented - FIXME: need to implemet
+    # Category 5 listed date analysis - requires correct datapoint fix bug
+    # Category 6 advert view count analysis - requires correct datapoint fix bug
+    # Category 4 advert street location analysis
+
+
+
+def check_files(file_names: list) -> None:
+    """Verifying if required module files exist before executing module code"""
+    log.info('Verifying if all required module exist')
+    for file in file_names:
+        try:
+            file_handle = open(file, 'r')
+        except IOError:
+            log.error(f'There was an error opening the file {file} or it does not exist!')
+            sys.exit()
+
+
+def categorize_data() -> list:
+    """Load all apartment data to df and Split in 4 categories based on room count"""
+    log.info('Categorizing all apartment data in categories based on room count ')
+    all_ads_df = pd.read_csv("cleaned-sorted-df.csv", index_col=False)
+    only_1_rooms = all_ads_df[all_ads_df['Room_count'] == 1]
+    only_2_rooms = all_ads_df[all_ads_df['Room_count'] == 2]
+    only_3_rooms = all_ads_df[all_ads_df['Room_count'] == 3]
+    only_4_rooms = all_ads_df[all_ads_df['Room_count'] == 4]
+    cat_list = [only_1_rooms, only_2_rooms, only_3_rooms, only_4_rooms, all_ads_df]
+    return cat_list
+
+
+def calculate_stats_by_price(df_name, filter_column: str) -> list:
+    """Extracts only EUR price column values, calculates elementary stats:
+        1. Total ad count
+        2. Min/Max price
+        3. Average price
+        4. Price range
+
+        Returns these values as list"""
+    log.info(f'Calculating stats_by_price for data frame')
     lines = []
     filter_col = 'Price_in_eur'
-    price_list = df_name[filter_col].tolist()
-    # print("Debug info: ", price_list)
+    price_list = df_name[filter_column].tolist()
     avg_price = sum(price_list) / len(price_list)
     avg_price = str(round(avg_price, 2))
     min_price = min(price_list)
@@ -46,20 +116,25 @@ def mini_report(df_name):
     return lines
 
 
-def iterate_reports() -> None:
-    """ Function iterates over cat_list objects and prints basic stats to STDOUT
+def create_multi_category_stats(data_frames: list) -> list:
+    """Create elemenntary price type report from all data frames
+
     Example of printout:
+    # Title line
     # print("Advertisement count: ",  len(price_list))
     # print(f'Average price: {avg_price} EUR')
     # print(f'Min price: {min_price} EUR')
     # print(f'Max price: {max_price} EUR')
     # print(f'Price range: {price_range} ')
-    """
+
+    Returns: list of 4 lists that is used for writing in file and creting pdf file"""
+    log.info('Creating stats_by_price report for each for apartment type category')
+
     stats_report_lines = []
     txt_reports = []
-    for i, cat in enumerate(cat_list):
-        cat_report = mini_report(cat)
-        txt_reports.append(cat_report)
+    for i, current_df in enumerate(data_frames):
+        df_report = calculate_stats_by_price(current_df, 'Price_in_eur')
+        txt_reports.append(df_report)
     for i, reports in enumerate(txt_reports):
         empty_line = ' '
         title_line = ("### " + str(i + 1) + " room apartment price analysis ###")
@@ -71,36 +146,11 @@ def iterate_reports() -> None:
 
 
 def write_lines(text_lines: list, file_name: str) -> None:
-    """ Function writes text lines to file"""
+    """Function writes text lines to file"""
+    log.info(f'Saving analysis_by_price to {file_name} file')
     with open(file_name, 'w') as filehandle:
         filehandle.writelines("%s\n" % line for line in text_lines)
 
 
-txt_lines_for_save = iterate_reports()
-write_lines(txt_lines_for_save, 'basic_price_stats.txt')
-print("Debug info: Completed analitics  module ... ")
+analytics_main()
 
-
-# Module functional requirements
-# Category 1 - analysis by advert price:
-# 2. I have interested in 1  and 2 rooms     - implemented
-# 3. get count of apartments for sale        - implemented
-# 4. get price range for each room category  - implemented
-# 5. get min / max / average price           - implemented
-
-# Next 3 most valuable features:
-# Category 3 advert floor location analysis - improves filtering out not needed candidates
-#    - complexity to implement easy
-#    - need to detect first and last flor  1/x or  5/5 or x/9
-#    - need exclude first and last floor and 9 floor houses
-
-# This will be when database milestone will be implemented
-# Category 5 listed date analysis - requires correct datapoint fix bug
-# Category 6 advert view count analysis - requires correct datapoint fix bug
-
-
-# Category 2 advert SQ meter analysis
-# 6. get min / max / average sqm size
-# 7. print chart price sqm
-
-# Category 4 advert street location analysis
