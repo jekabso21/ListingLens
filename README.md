@@ -1,70 +1,73 @@
-# SS.LV Web Scraper 
+# ListingLens
 
-| | |
-| --- | --- |
-| Build and Deploy | [![CI - Test](https://github.com/vfedotovs/sslv_web_scraper/actions/workflows/CICD-dev-1412.yml/badge.svg)](https://github.com/vfedotovs/sslv_web_scraper/actions/workflows/CICD-dev-1412.yml) |
-| Coverage | [![codecov](https://codecov.io/gh/vfedotovs/sslv_web_scraper/graph/badge.svg?token=Y9AQW4YEYH)](https://codecov.io/gh/vfedotovs/sslv_web_scraper) |
+## About
 
-## About application:
-Purpose: This application will scrape daily ss.lv website from apartments for sale category in specific city of your choice
-and store scraped data in postgres database and will send daily email with report.
-
+ListingLens scrapes the ss.lv website daily for apartment listings in a specific city, stores the data in a PostgreSQL database, and sends a daily email report with analytics.
 
 ## Requirements
 
+- Docker >= 25.0
+- Docker Compose >= 2.20
+- AWS CLI (for loading secrets from AWS Secrets Manager)
+
+## Setup
+
+### 1. Clone repository
+
 ```bash
-# docker -v                                                                 
-Docker version 20.10.11, build dea9396
-
-# docker-compose -v                                                                  
-Docker Compose version v2.2.1
-
+git clone git@github.com:jekabso21/ListingLens.git
+cd ListingLens
 ```
 
-## How to use application:
-1. Clone repository 
-2. Create database.ini here is example
-```bash                                      
+### 2. Load secrets
+
+```bash
+source scripts/load_secrets.sh
+```
+
+This downloads `.env.prod` and `database.ini` from S3 and exports environment variables from AWS Secrets Manager.
+
+### 3. Build and start
+
+```bash
+make setup    # downloads secrets and DB backup
+make build    # builds all containers (db, ws, ts)
+make up       # starts all containers
+```
+
+### Manual setup
+
+If not using AWS Secrets Manager, create the files manually:
+
+**database.ini:**
+```ini
 [postgresql]
-host=<your docker db hostname>
-database=<your db name>
-user=<your db username>
+host=db
+database=new_docker_db
+user=new_docker_user
 password=<your db password>
-
 ```
-3. Create .env.prod file for docker compose
-```bash                                      
-# ws_worker container envs
-DEST_EMAIL=user@example.com
-SENDGRID_API_KEY=<Your SENDGRID API Key>
-SRC_EMAIL=user@example.com
-POSTGRES_PASSWORD=<Your DB Password>
-```
-5. Run docker-compose --env-file .env.prod up -d
 
-## Use make
+**.env.prod:**
 ```bash
-make                                                                          
-help                 💬 This help message
-all                  runs setup, build and up targets
-setup                gets database.ini and .env.prod and dowloads last DB bacukp file
-build                builds all containers
-up                   starts all containers
-down                 stops all containers
-clean                removes setup and DB files and folders
-lt                   Lists tables sizes in postgres docker allows to test if DB dump was restored correctly
+DEST_EMAIL=user@example.com
+SRC_EMAIL=user@example.com
+POSTGRES_PASSWORD=<your db password>
+AWS_ACCESS_KEY_ID=<your aws key>
+AWS_SECRET_ACCESS_KEY=<your aws secret>
 ```
 
+Then run:
+```bash
+make build
+make up
+```
 
-## Currently available features
-- [x] Scrape ss.lv website to extract advert data from Ogre city apartments for sale section
-- [x] Store scraped data in postgres database container tables listed_ads and removed_ads for tracking longer price trends
-- [x] Daily email is sent which includes advert URLs and key data categorized by room count
-- [x] Email contains pdf attachment with basic price analytics for categorized by room count
-- [x] Fully automated deployment for dev branche with Github Actions CICD to AWS EC2
-- [x] Add tests and test coverage step in CICD and in README.md
+## Features
 
-
-## Worok in progress:
-- [ ] Add WEB service functionality for data explore using Pygwalker and Streamlit (Work inprogress)
-- [ ] Add doc and doc coverage step in CICD and in README.md
+- Scrapes ss.lv apartment listings for a specific city
+- Stores data in PostgreSQL (listed_ads, removed_ads) for price trend tracking
+- Daily email report with listings categorized by room count
+- Automated deployment to AWS EC2 via GitHub Actions
+- Container health checks for all services
+- Cron service for automated DB backups
